@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,6 +7,7 @@
     <title>okCODE Studio | Professional</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
     <!-- Monaco Editor Loader -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs/loader.min.js"></script>
     
@@ -537,18 +539,56 @@
         
         /* MARKDOWN STYLES - RENDERED */
         .markdown-body h1 { font-size: 20px; font-weight: 800; margin-bottom: 8px; color: white; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px; }
-        .markdown-body h2 { font-size: 16px; font-weight: 700; margin-top: 12px; margin-bottom: 4px; color: var(--accent); }
+        .markdown-body h2 { font-size: 16px; font-weight: 700; margin-top: 12px; margin-bottom: 4px; color: white; }
         .markdown-body h3 { font-size: 14px; font-weight: 700; opacity: 0.9; margin-top: 8px; color: #fff; }
         .markdown-body p { font-size: 13px; opacity: 0.8; line-height: 1.6; color: #e4e4e7; margin-bottom: 4px; }
         .markdown-body .small-text { font-size: 11px; opacity: 0.5; display: block; margin-top: 2px; }
         
-        .markdown-body strong { font-weight: 800; color: #fff; }
+        .markdown-body strong { font-weight: 800; color: var(--accent); }
         .markdown-body em { font-style: italic; opacity: 0.8; }
         .markdown-body u { text-decoration: underline; }
         .markdown-body s { text-decoration: line-through; opacity: 0.5; }
         .markdown-body code { background: rgba(34, 211, 238, 0.1); padding: 2px 5px; border-radius: 4px; font-family: 'JetBrains Mono'; font-size: 0.9em; color: var(--accent); border: 1px solid rgba(34, 211, 238, 0.2); }
         .markdown-body blockquote { border-left: 3px solid var(--accent); padding-left: 10px; opacity: 0.7; margin: 8px 0; font-style: italic; background: rgba(255,255,255,0.02); padding-top: 4px; padding-bottom: 4px; border-radius: 0 4px 4px 0; }
         .markdown-body ul { margin-left: 5px; margin-top: 4px; }
+
+        /* CHEAT SHEET & NEW FEATURES */
+        .cheat-sheet {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 6px 15px;
+            background: rgba(0,0,0,0.2);
+            padding: 12px;
+            border-radius: 12px;
+            margin-bottom: 15px;
+            font-size: 11px;
+            max-height: 110px; /* Scrollable if list gets too long */
+            overflow-y: auto;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .cs-code {
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--accent);
+            background: rgba(34, 211, 238, 0.1);
+            padding: 1px 6px;
+            border-radius: 4px;
+            white-space: nowrap;
+        }
+
+        .cs-desc { opacity: 0.7; display: flex; align-items: center; }
+
+        /* Enable the Spoiler feature found in your JS */
+        .spoiler { 
+            filter: blur(5px); 
+            transition: all 0.3s ease; 
+            cursor: help; 
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            padding: 0 4px;
+            user-select: none; /* Prevents peeking by highlighting */
+        }
+        .spoiler:hover { filter: blur(0); user-select: auto; }
 
         /* TOAST */
         #toast {
@@ -733,8 +773,7 @@
             <input type="text" id="clSearch" class="changelog-search" placeholder="Search versions or notes..." oninput="app.filterChangelog()">
             
             <div id="clContent" class="changelog-list custom-scrollbar">
-                <!-- Populated via JS -->
-            </div>
+                </div>
         </div>
     </div>
 
@@ -754,8 +793,24 @@
     <div class="overlay" id="noteModal">
         <div class="modal-box">
             <h3 class="text-lg font-bold mb-2">Edit Notes</h3>
-            <p class="text-xs opacity-50 mb-4">Markdown: # Header, ## Sub, -# Small</p>
-            <textarea id="noteInput" class="textarea-surface w-full mb-6" placeholder="Write changelog with markdown..."></textarea>
+            
+            <div class="cheat-sheet custom-scrollbar">
+                <div class="cs-code"># Text</div>     <div class="cs-desc">Very Big Header</div>
+                <div class="cs-code">## Text</div>    <div class="cs-desc">Big Header (White)</div>
+                <div class="cs-code">### Text</div>   <div class="cs-desc">Medium Header</div>
+                <div class="cs-code">-# Text</div>    <div class="cs-desc">Small / Tiny Text</div>
+                <div class="cs-code">**text**</div>   <div class="cs-desc">Bold (Turns Cyan)</div>
+                <div class="cs-code">*text*</div>     <div class="cs-desc">Italic Style</div>
+                <div class="cs-code">__text__</div>   <div class="cs-desc">Underline</div>
+                <div class="cs-code">~~text~~</div>   <div class="cs-desc">Strikethrough</div>
+                <div class="cs-code">||text||</div>   <div class="cs-desc">Blur/Spoiler</div>
+                <div class="cs-code">&gt; Text</div>  <div class="cs-desc">Quote Block</div>
+                <div class="cs-code">- Text</div>     <div class="cs-desc">Bullet Point</div>
+                <div class="cs-code">`text`</div>     <div class="cs-desc">Code Highlight</div>
+            </div>
+
+            <textarea id="noteInput" class="textarea-surface w-full mb-6" placeholder="Write changelog here..."></textarea>
+            
             <div class="flex gap-3 justify-end">
                 <button class="smooth-btn" onclick="app.closeModal('noteModal')">Cancel</button>
                 <button class="smooth-btn primary" id="confirmNoteBtn">Save Note</button>
@@ -848,29 +903,55 @@
             }
 
             // --- PERSISTENCE ---
-            saveToStorage() {
-                const data = {
-                    versions: this.versions,
-                    projectTitle: this.titleInput.value
-                };
-                localStorage.setItem('okCodeStudioData', JSON.stringify(data));
+            // --- PERSISTENCE (UPGRADED TO INDEXEDDB) ---
+            async saveToStorage() {
+                try {
+                    const data = {
+                        versions: this.versions,
+                        projectTitle: this.titleInput.value
+                    };
+                    // Use localforage (IndexedDB) instead of localStorage
+                    await localforage.setItem('okCodeStudioData', data);
+                    
+                    // Optional: Clear old storage to free up space, only if save succeeded
+                    // localStorage.removeItem('okCodeStudioData'); 
+                } catch (e) {
+                    console.error("Storage Error:", e);
+                    this.showToast("Error Saving Data");
+                }
             }
 
-            loadFromStorage() {
+            async loadFromStorage() {
                 try {
-                    const raw = localStorage.getItem('okCodeStudioData');
-                    if (raw) {
-                        const data = JSON.parse(raw);
+                    // 1. Try to load from the new Infinite Storage
+                    let data = await localforage.getItem('okCodeStudioData');
+
+                    // 2. MIGRATION: If new storage is empty, check old LocalStorage
+                    if (!data) {
+                        const oldRaw = localStorage.getItem('okCodeStudioData');
+                        if (oldRaw) {
+                            console.log("Migrating data to IndexedDB...");
+                            data = JSON.parse(oldRaw);
+                            // Save to new storage immediately
+                            await localforage.setItem('okCodeStudioData', data);
+                        }
+                    }
+
+                    // 3. Apply Data
+                    if (data) {
                         if (data.versions && Array.isArray(data.versions)) {
                             this.versions = data.versions;
                         }
                         if (data.projectTitle) {
                             this.titleInput.value = data.projectTitle;
-                        } else {
-                            this.titleInput.value = "New Project";
                         }
+                    } else {
+                        this.titleInput.value = "New Project";
                     }
-                } catch(e) { console.error("Load failed", e); }
+                } catch (e) { 
+                    console.error("Load failed", e); 
+                    this.showToast("Error Loading Data");
+                }
             }
 
             initMonaco() {
@@ -1202,8 +1283,13 @@
             }
 
             filterChangelog() {
-                const term = document.getElementById('clSearch').value.toLowerCase();
+                // SAFETY CHECK: Check if element exists before reading .value
+                const searchEl = document.getElementById('clSearch');
+                const term = searchEl ? searchEl.value.toLowerCase() : "";
+                
                 const list = document.getElementById('clContent');
+                if (!list) return; // Extra safety
+                
                 list.innerHTML = '';
 
                 const sorted = this.getSortedVersions().reverse();
@@ -1228,7 +1314,6 @@
                             </div>
                             <div class="cl-date">${v.time}</div>
                         </div>
-                        <div style="border-bottom: 1px solid rgba(255,255,255,0.05); margin-bottom: 10px; padding-bottom: 4px; opacity: 0.5; font-size: 10px;">${this.titleInput.value}</div>
                         ${noteContent}
                     `;
                     list.appendChild(item);
@@ -1294,23 +1379,30 @@
                 const modal = document.getElementById('deleteModal');
                 const delBtn = document.getElementById('confirmDeleteBtn');
 
+                // Remove old listeners by cloning
                 const newBtn = delBtn.cloneNode(true);
                 delBtn.parentNode.replaceChild(newBtn, delBtn);
 
                 newBtn.onclick = () => {
+                    // 1. Update Memory State
                     this.versions = this.versions.filter(v => v.id !== this.ctxTargetId);
                     
+                    // 2. Handle ID Logic
                     if (this.ctxTargetId === this.currentVersionId) {
                         const sorted = this.getSortedVersions();
-                        const latest = sorted[sorted.length - 1];
-                        this.loadVersion(latest.id);
+                        // Load the previous one, or the last one available
+                        const fallback = sorted[sorted.length - 1];
+                        if (fallback) this.loadVersion(fallback.id);
                     } else {
                         this.updateUI();
                     }
                     
-                    this.saveToStorage();
+                    // 3. Close Modal FIRST (prevents UI getting stuck)
                     this.closeModal('deleteModal');
                     this.showToast("Version Deleted");
+
+                    // 4. Attempt Storage Save (Silent fail if full)
+                    this.saveToStorage();
                 };
 
                 modal.style.display = 'flex';
@@ -1364,6 +1456,26 @@
 
         const app = new CodeStudio();
         window.app = app;
+
+        // INITIALIZATION SEQUENCE
+        (async function init() {
+            // 1. Load Data First
+            await app.loadFromStorage();
+
+            // 2. Start Monaco
+            require(['vs/editor/editor.main'], () => {
+                app.initMonaco();
+                
+                // 3. Load Content
+                if (app.versions.length === 0) {
+                    setTimeout(() => app.saveVersion(true), 100);
+                } else {
+                    const sorted = app.getSortedVersions();
+                    const latest = sorted[sorted.length-1];
+                    setTimeout(() => app.loadVersion(latest.id), 100);
+                }
+            });
+        })();;
 
     </script>
 </body>
