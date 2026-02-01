@@ -662,6 +662,12 @@
 </head>
 <body>
 
+    <div id="appLoader" style="position:fixed; inset:0; background:#050505; z-index:9999; display:flex; align-items:center; justify-content:center; transition: opacity 0.5s;">
+        <div style="font-weight:800; font-size:40px; color:white; letter-spacing:-2px;">
+            ok<span style="color:var(--accent);">CODE</span>
+        </div>
+    </div>
+
     <div id="bg-layer"></div>
 
     <!-- TOP NAVIGATION -->
@@ -771,7 +777,6 @@
             </div>
             
             <input type="text" id="clSearch" class="changelog-search" placeholder="Search versions or notes..." oninput="app.filterChangelog()">
-            
             <div id="clContent" class="changelog-list custom-scrollbar">
                 </div>
         </div>
@@ -854,44 +859,38 @@
                 this.historyMenu = document.getElementById('historyMenu');
                 this.ctxMenu = document.getElementById('historyCtxMenu');
 
-                // Load Storage first
-                this.loadFromStorage();
-
-                // Initialize Monaco
-                require(['vs/editor/editor.main'], () => {
-                    this.initMonaco();
-                    // If no versions, create initial. Else load latest.
-                    if (this.versions.length === 0) {
-                        setTimeout(() => this.saveVersion(true), 100);
-                    } else {
-                        // Load latest from storage
-                        const sorted = this.getSortedVersions();
-                        const latest = sorted[sorted.length-1];
-                        // Wait for editor to init
-                        setTimeout(() => this.loadVersion(latest.id), 100);
-                    }
-                });
-
                 // Initial Resizer
                 this.initResizer();
 
-                // Keys
+                // --- UPDATED KEY HANDLERS ---
                 document.addEventListener('keydown', (e) => {
+                    // Save Shortcut
                     if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'Enter')) {
                         e.preventDefault();
                         this.saveVersion();
                     }
-                    if (e.key === 'Escape') this.closeAllOverlays();
-                });
-
-                // Ctx
-                document.addEventListener('click', (e) => {
-                    this.closeCtx();
-                    if (!e.target.closest('.history-dropdown') && !e.target.closest('[onclick="app.toggleHistory()"]')) {
-                        if (this.historyMenu.classList.contains('active')) this.toggleHistory();
+                    
+                    // ESCAPE: Close EVERYTHING (Modals, Context Menu, and History)
+                    if (e.key === 'Escape') {
+                        this.closeAllOverlays(); // Close Modals
+                        this.closeCtx();         // Close Right-click menu
+                        
+                        // Close History Menu if open
+                        if (this.historyMenu.classList.contains('active')) {
+                            this.toggleHistory();
+                        }
                     }
                 });
 
+                // --- UPDATED CLICK HANDLER ---
+                document.addEventListener('click', (e) => {
+                    this.closeCtx(); // Always close right-click menu on click
+                    
+                    // I REMOVED the logic that closes the History Menu when clicking outside.
+                    // Now it stays open until you explicitly close it or press ESC.
+                });
+
+                // Button Listeners
                 document.getElementById('ctxDeleteBtn').onclick = (e) => { e.stopPropagation(); this.openDeleteModal(); };
                 document.getElementById('ctxRenameBtn').onclick = (e) => { e.stopPropagation(); this.openRenameModal(); };
                 document.getElementById('ctxNoteBtn').onclick = (e) => { e.stopPropagation(); this.openNoteModal(); };
@@ -955,18 +954,18 @@
             }
 
             initMonaco() {
-                // DEFINE TRANSPARENT THEME
+                // SAFETY: Wipe any existing editors to prevent duplicates
+                document.getElementById('monacoContainer').innerHTML = '';
+
+                // 1. Setup Theme
                 monaco.editor.defineTheme('ok-glass', {
-                    base: 'vs-dark',
-                    inherit: true,
-                    rules: [],
-                    colors: {
-                        'editor.background': '#00000000', // Fully transparent
-                    }
+                    base: 'vs-dark', inherit: true, rules: [],
+                    colors: { 'editor.background': '#00000000' }
                 });
 
+                // 2. Create Editor
                 this.monacoInstance = monaco.editor.create(document.getElementById('monacoContainer'), {
-                    value: "<!-- Paste HTML here -->\n",
+                    value: "", 
                     language: 'html',
                     theme: 'ok-glass',
                     automaticLayout: true,
@@ -978,6 +977,72 @@
                     scrollBeyondLastLine: false,
                     smoothScrolling: true
                 });
+
+                // 3. LIVE PREVIEW LISTENER
+                let typeTimer;
+                this.monacoInstance.onDidChangeModelContent(() => {
+                    clearTimeout(typeTimer);
+                    typeTimer = setTimeout(() => {
+                        console.log("[CODE STUDIO] Auto-updating preview...");
+                        this.updatePreview(this.getCode());
+                    }, 1000);
+                });
+            }
+
+            loadVersion(id) {
+                const ver = this.versions.find(v => v.id === id);
+                if (!ver) {
+                    console.error("[CODE STUDIO] Version not found:", id);
+                    return;
+                }
+
+                console.log(`[CODE STUDIO] Loading Version: ${ver.name} (${ver.code.length} chars)`);
+                
+                this.currentVersionId = id;
+                this.titleInput.value = ver.name; 
+                
+                // 1. Force Editor Update
+                if(this.monacoInstance) {
+                    this.monacoInstance.setValue(ver.code);
+                }
+
+                // 2. Force Preview Update (Pass code explicitly)
+                this.updatePreview(ver.code);
+                this.updateUI();
+            }
+
+            updatePreview(code) {
+                const container = document.getElementById('previewPane');
+                
+                // NUCLEAR OPTION: Find and destroy ALL iframes
+                const oldFrames = container.querySelectorAll('iframe');
+                oldFrames.forEach(frame => frame.remove());
+
+                // Create fresh iframe
+                const newFrame = document.createElement('iframe');
+                newFrame.id = 'previewFrame';
+                newFrame.style.width = '100%';
+                newFrame.style.height = '100%';
+                newFrame.style.border = 'none';
+                newFrame.style.background = '#09090b';
+                
+                container.appendChild(newFrame);
+                this.preview = newFrame; 
+
+                // Console Cleaner Script
+                const cleanConsole = `<script>const o = console.warn; console.warn = function(...a){ if(a[0] && a[0].includes && a[0].includes('cdn.tailwindcss.com')) return; o.apply(console, a); };<\/script>`;
+                
+                const defaultStyle = `<style>body { background-color: #09090b; color: white; margin: 0; }</style>`;
+                let fullContent = code.includes('<body') ? code : defaultStyle + code;
+                
+                if(fullContent.includes('<head>')) {
+                    fullContent = fullContent.replace('<head>', '<head>' + cleanConsole);
+                } else {
+                    fullContent = cleanConsole + fullContent;
+                }
+
+                const blob = new Blob([fullContent], { type: 'text/html' });
+                newFrame.src = URL.createObjectURL(blob);
             }
 
             getCode() {
@@ -1117,13 +1182,17 @@
                 const idx = sorted.findIndex(v => v.id === this.currentVersionId);
                 const currentVer = sorted[idx];
                 
-                document.getElementById('btnUndo').disabled = (idx <= 0);
-                document.getElementById('btnRedo').disabled = (idx >= sorted.length - 1);
+                // Update Nav Buttons
+                const btnUndo = document.getElementById('btnUndo');
+                const btnRedo = document.getElementById('btnRedo');
+                if(btnUndo) btnUndo.disabled = (idx <= 0);
+                if(btnRedo) btnRedo.disabled = (idx >= sorted.length - 1);
 
-                if (idx > -1) {
+                // Update Version Text
+                if (idx > -1 && this.verDisplay) {
                     const curClean = this.cleanName(currentVer.name);
-                    
                     let text = curClean;
+                    
                     if (idx < sorted.length - 1) {
                         const nextClean = this.cleanName(sorted[idx+1].name);
                         text = `${curClean} / ${nextClean}`;
@@ -1136,46 +1205,80 @@
                     this.verDisplay.title = currentVer.name;
                 }
 
-                this.historyList.innerHTML = '';
-                [...sorted].reverse().forEach(v => {
-                    const el = document.createElement('div');
-                    el.className = `history-item ${v.id === this.currentVersionId ? 'active' : ''}`;
-                    
-                    let noteHtml = v.note ? `<div class="note-preview"><i class="fa-solid fa-sticky-note text-[9px]"></i> ${this.stripMarkdown(v.note).substring(0,30)}${v.note.length>30?'...':''}</div>` : '';
+                // Populate History List
+                if (this.historyList) {
+                    this.historyList.innerHTML = '';
+                    [...sorted].reverse().forEach(v => {
+                        const el = document.createElement('div');
+                        el.className = `history-item ${v.id === this.currentVersionId ? 'active' : ''}`;
+                        
+                        let noteHtml = v.note ? `<div class="note-preview"><i class="fa-solid fa-sticky-note text-[9px]"></i> ${this.stripMarkdown(v.note).substring(0,30)}${v.note.length>30?'...':''}</div>` : '';
 
-                    el.innerHTML = `
-                        <div class="h-ver">
-                            <span class="truncate">${v.name}</span>
-                            ${v.id === sorted[sorted.length-1].id ? '<div class="latest-pill">LATEST</div>' : ''}
-                        </div>
-                        <div class="h-time">
-                            <span>${v.time}</span>
-                            ${noteHtml}
-                        </div>
-                    `;
-                    el.onclick = () => {
-                        this.loadVersion(v.id);
-                        this.toggleHistory();
-                    };
-                    el.oncontextmenu = (e) => {
-                        e.preventDefault();
-                        this.openCtx(e, v.id);
-                    }
-                    this.historyList.appendChild(el);
-                });
+                        el.innerHTML = `
+                            <div class="h-ver">
+                                <span class="truncate">${v.name}</span>
+                                ${v.id === sorted[sorted.length-1].id ? '<div class="latest-pill">LATEST</div>' : ''}
+                            </div>
+                            <div class="h-time">
+                                <span>${v.time}</span>
+                                ${noteHtml}
+                            </div>
+                        `;
+                        
+                        // CLICK BEHAVIOR UPDATE:
+                        el.onclick = () => {
+                            this.loadVersion(v.id);
+                            // REMOVED: this.toggleHistory(); -> Menu now stays open!
+                        };
+                        
+                        el.oncontextmenu = (e) => {
+                            e.preventDefault();
+                            this.openCtx(e, v.id);
+                        }
+                        this.historyList.appendChild(el);
+                    });
+                }
             }
 
             updatePreview(code) {
-                const defaultStyle = `<style>body { background-color: #09090b; color: white; margin: 0; }</style>`;
-                const fullContent = code.includes('<body') ? code : defaultStyle + code;
-                const blob = new Blob([fullContent], { type: 'text/html' });
-                this.preview.src = URL.createObjectURL(blob);
-            }
+                const container = document.getElementById('previewPane');
+                
+                // NUCLEAR OPTION: Find and destroy ALL iframes in the pane
+                const oldFrames = container.querySelectorAll('iframe');
+                oldFrames.forEach(frame => frame.remove());
 
+                // 2. Create fresh iframe
+                const newFrame = document.createElement('iframe');
+                newFrame.id = 'previewFrame';
+                newFrame.style.width = '100%';
+                newFrame.style.height = '100%';
+                newFrame.style.border = 'none';
+                newFrame.style.background = '#09090b';
+                
+                // 3. Insert into container
+                container.appendChild(newFrame);
+                this.preview = newFrame; 
+
+                // 4. Generate Content with Console Cleaner
+                const defaultStyle = `<style>body { background-color: #09090b; color: white; margin: 0; }</style>`;
+                
+                // Script to hide Tailwind warnings
+                const cleanConsole = `<script>const o = console.warn; console.warn = function(...a){ if(a[0] && a[0].includes && a[0].includes('cdn.tailwindcss.com')) return; o.apply(console, a); };<\/script>`;
+                
+                let fullContent = code.includes('<body') ? code : defaultStyle + code;
+                
+                if(fullContent.includes('<head>')) {
+                    fullContent = fullContent.replace('<head>', '<head>' + cleanConsole);
+                } else {
+                    fullContent = cleanConsole + fullContent;
+                }
+
+                const blob = new Blob([fullContent], { type: 'text/html' });
+                newFrame.src = URL.createObjectURL(blob);
+            }
             reloadPreview() {
                 const code = this.getCode();
-                this.preview.src = 'about:blank';
-                setTimeout(() => this.updatePreview(code), 50);
+                this.updatePreview(code);
             }
 
             toggleHistory() {
@@ -1288,7 +1391,7 @@
                 const term = searchEl ? searchEl.value.toLowerCase() : "";
                 
                 const list = document.getElementById('clContent');
-                if (!list) return; // Extra safety
+                if (!list) return; // Stop if list is missing
                 
                 list.innerHTML = '';
 
@@ -1439,7 +1542,10 @@
                     document.removeEventListener('mouseup', onMouseUp);
                     document.body.style.cursor = 'default';
                     resizer.classList.remove('dragging');
-                    document.getElementById('previewFrame').style.pointerEvents = 'auto';
+                    
+                    // FIX: Always get the current frame from DOM
+                    const frame = document.getElementById('previewFrame');
+                    if(frame) frame.style.pointerEvents = 'auto';
                 };
 
                 resizer.addEventListener('mousedown', (e) => {
@@ -1459,23 +1565,35 @@
 
         // INITIALIZATION SEQUENCE
         (async function init() {
-            // 1. Load Data First
-            await app.loadFromStorage();
+            try {
+                // 1. Load Data
+                await app.loadFromStorage();
 
-            // 2. Start Monaco
-            require(['vs/editor/editor.main'], () => {
-                app.initMonaco();
-                
-                // 3. Load Content
-                if (app.versions.length === 0) {
-                    setTimeout(() => app.saveVersion(true), 100);
-                } else {
-                    const sorted = app.getSortedVersions();
-                    const latest = sorted[sorted.length-1];
-                    setTimeout(() => app.loadVersion(latest.id), 100);
-                }
-            });
-        })();;
+                // 2. Start Monaco
+                require(['vs/editor/editor.main'], () => {
+                    app.initMonaco();
+                    
+                    // 3. Load Content
+                    if (app.versions.length === 0) {
+                        app.saveVersion(true); // Create initial if empty
+                    } else {
+                        const sorted = app.getSortedVersions();
+                        const latest = sorted[sorted.length-1];
+                        app.loadVersion(latest.id);
+                    }
+
+                    // 4. HIDE LOADER (Smooth Reveal)
+                    const loader = document.getElementById('appLoader');
+                    if(loader) {
+                        loader.style.opacity = '0';
+                        setTimeout(() => loader.remove(), 500);
+                    }
+                });
+            } catch (e) {
+                console.error("Init failed", e);
+                alert("Failed to load application data.");
+            }
+        })();
 
     </script>
 </body>
